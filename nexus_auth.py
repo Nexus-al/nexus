@@ -12,6 +12,9 @@ DB_PATH = "users.db"
 
 _EMAIL_RE = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9.-]+$")
 
+# Колонки профиля: добавляются к таблице users мягкой миграцией
+_PROFILE_COLUMNS = ["height", "weight", "age", "gender", "goal", "level", "profile_done"]
+
 
 def _db():
     conn = sqlite3.connect(DB_PATH)
@@ -23,6 +26,12 @@ def _db():
                password_hash TEXT
            )"""
     )
+    # мягкая миграция: добавляем колонки профиля, если их ещё нет
+    for col in _PROFILE_COLUMNS:
+        try:
+            conn.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT")
+        except sqlite3.OperationalError:
+            pass  # колонка уже существует
     return conn
 
 
@@ -45,8 +54,9 @@ def register(email: str, name: str, password: str):
         conn.close()
         return "Пользователь с такой почтой уже зарегистрирован."
     salt = secrets.token_hex(16)
+    # Явно перечисляем колонки: у таблицы после миграции их больше четырёх
     conn.execute(
-        "INSERT INTO users VALUES (?, ?, ?, ?)",
+        "INSERT INTO users (email, name, salt, password_hash) VALUES (?, ?, ?, ?)",
         (email, name.strip() or email.split("@")[0], salt, _hash_password(password, salt)),
     )
     conn.commit()
@@ -67,6 +77,49 @@ def login(email: str, password: str) -> bool:
     return secrets.compare_digest(_hash_password(password, salt), stored)
 
 
+# ---------- Профиль пользователя ----------
+
+def is_profile_complete(email: str) -> bool:
+    """True, если пользователь уже заполнил профиль."""
+    conn = _db()
+    row = conn.execute(
+        "SELECT profile_done FROM users WHERE email=?", (email.strip().lower(),)
+    ).fetchone()
+    conn.close()
+    return bool(row and row[0] == "1")
+
+
+def save_profile(email: str, height: int, weight: float, age: int,
+                 gender: str, goal: str, level: str):
+    """Сохраняет параметры профиля и помечает, что он заполнен."""
+    conn = _db()
+    conn.execute(
+        """UPDATE users SET height=?, weight=?, age=?, gender=?,
+                             goal=?, level=?, profile_done='1'
+           WHERE email=?""",
+        (str(height), str(weight), str(age), gender, goal, level, email.strip().lower()),
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_profile(email: str) -> dict:
+    """Возвращает данные профиля (или пустой словарь, если пользователя нет)."""
+    conn = _db()
+    row = conn.execute(
+        """SELECT name, height, weight, age, gender, goal, level
+           FROM users WHERE email=?""",
+        (email.strip().lower(),),
+    ).fetchone()
+    conn.close()
+    if not row:
+        return {}
+    keys = ["name", "height", "weight", "age", "gender", "goal", "level"]
+    return dict(zip(keys, row))
+
+
+# ---------- Вход через Google ----------
+
 def google_configured() -> bool:
     """Google-вход настроен, если в secrets заполнен [auth.google]."""
     try:
@@ -77,7 +130,7 @@ def google_configured() -> bool:
 
 
 def google_available() -> bool:
-    """Вход через Google возможен: настроен secrets И установлена authlib."""
+    """Вход через Google возможен: настроены secrets И установлена authlib."""
     if not google_configured():
         return False
     try:
@@ -86,6 +139,8 @@ def google_available() -> bool:
     except ImportError:
         return False
 
+
+# ---------- Сессия ----------
 
 def current_user():
     """Текущий пользователь: сначала Google, затем свой e-mail из сессии."""
@@ -112,6 +167,8 @@ def logout_button():
             st.logout()
         st.rerun()
 
+
+# ---------- Экраны ----------
 
 def _show_header():
     """Шапка экрана входа: логотип, если он есть, иначе эмодзи-запаска."""
@@ -187,3 +244,46 @@ def auth_screen():
             "Добавьте строку `authlib` в requirements.txt и перезапустите приложение."
         )
     # если секретов нет вовсе — блок Google не показываем (email-вход работает)
+
+
+def profile_setup_screen(user: dict):
+    """Экран настройки профиля после регистрации или первого входа."""
+    _show_header()
+    st.title("👋 Настроим ваш профиль")
+    st.markdown("Пара минут — и ИИ-тренер подберёт план именно под вас:")
+    st.markdown(
+        """
+- **Рост и вес** — чтобы рассчитать норму калорий и безопасную нагрузку.
+- **Возраст** — от него зависит интенсивность тренировок и восстановление.
+- **Цель** — похудение, набор массы или поддержание формы: от этого зависит план.
+- **Уровень подготовки** — чтобы первые тренировки были по силам, а не «на износ».
+        """
+    )
+    st.caption("💬 Не переживайте — всё это можно будет изменить в любой момент во вкладке **«Профиль»**.")
+
+    with st.form("profile_setup"):
+        col1, col2 = st.columns(2)
+        with col1:
+            height = st.number_input("Рост, см", min_value=120, max_value=230, value=175)
+            age = st.number_input("Возраст", min_value=12, max_value=100, value=30)
+        with col2:
+            weight = st.number_input("Вес, кг", min_value=30.0, max_value=300.0, value=75.0, step=0.5)
+            gender = st.radio("Пол", ["Мужской", "Женский"], horizontal=True)
+        goal = st.selectbox(
+            "Ваша цель",
+            ["Похудеть", "Набрать мышечную массу", "Поддерживать форму", "Повысить выносливость"],
+            help="ИИ-тренер составит план именно под эту цель",
+        )
+        level = st.select_slider(
+            "Уровень подготовки",
+            options=["Новичок", "Средний", "Продвинутый"],
+            help="Честно! Иначе план будет либо скучным, либо слишком тяжёлым 🙂",
+        )
+        ok = st.form_submit_button("Начать тренировки 💪", use_container_width=True)
+
+    if ok:
+        save_profile(
+            user["email"], int(height), float(weight), int(age),
+            gender, goal, level,
+        )
+        st.rerun()

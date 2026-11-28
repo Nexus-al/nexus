@@ -15,7 +15,9 @@ from nexus_core import (MALE, FEMALE, GOALS, LEVELS, EQUIPMENT,
                         Profile, bmi, bmi_category, calories, macros,
                         weekly_plan, meal_plan)
 from nexus_ai import chat_tab
-from nexus_auth import auth_screen, current_user, logout_button
+from nexus_auth import (auth_screen, current_user, logout_button,
+                        is_profile_complete, profile_setup_screen,
+                        get_profile, save_profile as save_profile_db)
 
 # Файлы по умолчанию — после входа заменяются на персональные
 PROFILE_FILE = "profile.json"
@@ -57,12 +59,84 @@ def _migrate_old_files():
 _migrate_old_files()
 
 
+def _ensure_user_row():
+    """Для Google-пользователей создаём строку в users.db, если её нет.
+
+    Без неё save_profile() при онбординге сделает UPDATE «в пустоту»,
+    и экран настройки профиля будет показываться бесконечно.
+    salt и password_hash пустые: войти по паролю с этим email нельзя,
+    что корректно — такой пользователь ходит только через Google.
+    """
+    from nexus_auth import _db
+    conn = _db()
+    exists = conn.execute(
+        "SELECT 1 FROM users WHERE email=?", (user["email"],)
+    ).fetchone()
+    if not exists:
+        conn.execute(
+            "INSERT OR IGNORE INTO users (email, name, salt, password_hash) VALUES (?, ?, '', '')",
+            (user["email"], user["name"]),
+        )
+        conn.commit()
+    conn.close()
+
+
+_ensure_user_row()
+
+# ---------- Онбординг: настройка профиля после входа ----------
+# Пропускают экран те, кто уже заполнял профиль в базе,
+# и «старые» пользователи с перенесённым profile.json.
+if not (is_profile_complete(user["email"]) or os.path.exists(PROFILE_FILE)):
+    profile_setup_screen(user)
+    st.stop()
+
+
+def _match(value: str, options, default):
+    """Подбирает значение из набора nexus_core, похожее на сохранённое в базе.
+
+    Нужен потому, что формулировки целей/уровней в онбординге и в nexus_core
+    могут немного различаться — а невалидное значение сломало бы расчёты.
+    """
+    v = (value or "").strip().lower()
+    for opt in options:
+        o = str(opt).strip().lower()
+        if v == o or v in o or o in v:
+            return opt
+    return default
+
+
 def load_profile() -> Profile:
-    try:
-        with open(PROFILE_FILE, encoding="utf-8") as f:
-            return Profile(**json.load(f))
-    except Exception:
-        return Profile(name=user["name"])
+    if os.path.exists(PROFILE_FILE):
+        try:
+            with open(PROFILE_FILE, encoding="utf-8") as f:
+                return Profile(**json.load(f))
+        except Exception:
+            pass
+    # JSON ещё нет (онбординг только что пройден) — собираем профиль из базы
+    data = get_profile(user["email"])
+    p_new = Profile(name=(data.get("name") or user["name"]))
+    if data:
+        try:
+            if data.get("height"):
+                p_new.height = int(float(data["height"]))
+        except Exception:
+            pass
+        try:
+            if data.get("weight"):
+                p_new.weight = float(data["weight"])
+        except Exception:
+            pass
+        try:
+            if data.get("age"):
+                p_new.age = int(float(data["age"]))
+        except Exception:
+            pass
+        g = (data.get("gender") or "").strip().lower()
+        p_new.sex = FEMALE if "жен" in g else MALE
+        p_new.goal = _match(data.get("goal"), GOALS, p_new.goal)
+        p_new.level = _match(data.get("level"), LEVELS, p_new.level)
+    save_profile(p_new)
+    return p_new
 
 
 def save_profile(p: Profile) -> None:
@@ -437,12 +511,18 @@ elif page == "profile":
     p.age = st.slider("Возраст", 14, 90, p.age)
     p.height = st.slider("Рост, см", 130, 220, p.height)
     p.weight = st.slider("Вес, кг", 35.0, 200.0, p.weight, 0.5)
-    p.goal = st.select_slider("Цель", GOALS, value=p.goal)
-    p.level = st.select_slider("Уровень", LEVELS, value=p.level)
+    p.goal = st.select_slider("Цель", GOALS, value=_match(p.goal, GOALS, GOALS[0]))
+    p.level = st.select_slider("Уровень", LEVELS, value=_match(p.level, LEVELS, LEVELS[0]))
     p.days_per_week = st.select_slider("Тренировок в неделю", list(range(2, 6)), value=min(p.days_per_week, 5))
-    p.equipment = st.select_slider("Инвентарь", EQUIPMENT, value=p.equipment)
+    p.equipment = st.select_slider("Инвентарь", EQUIPMENT, value=_match(p.equipment, EQUIPMENT, EQUIPMENT[0]))
     if st.button("💾 Сохранить профиль", use_container_width=True):
         save_profile(p)
+        # дублируем ключевые параметры в базу, чтобы онбординг больше не показывался
+        # и данные были согласованы между JSON и users.db
+        try:
+            save_profile_db(user["email"], p.height, p.weight, p.age, p.sex, p.goal, p.level)
+        except Exception:
+            pass
         st.success("Профиль сохранён")
     bmi_v = bmi(p)
     st.metric("ИМТ", f"{bmi_v:.1f}", bmi_category(bmi_v))
