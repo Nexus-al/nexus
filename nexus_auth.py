@@ -67,16 +67,23 @@ def login(email: str, password: str) -> bool:
     return secrets.compare_digest(_hash_password(password, salt), stored)
 
 
-def google_available() -> bool:
-    """Google-вход включён, если в secrets.toml заполнен [auth.google]."""
-    try:
-        import authlib  # noqa: F401
-    except ImportError:
-        return False
+def google_configured() -> bool:
+    """Google-вход настроен, если в secrets заполнен [auth.google]."""
     try:
         g = st.secrets["auth"]["google"]
         return bool(g.get("client_id") and g.get("client_secret"))
     except Exception:
+        return False
+
+
+def google_available() -> bool:
+    """Вход через Google возможен: настроен secrets И установлена authlib."""
+    if not google_configured():
+        return False
+    try:
+        import authlib  # noqa: F401
+        return True
+    except ImportError:
         return False
 
 
@@ -98,11 +105,11 @@ def current_user():
 
 def logout_button():
     if st.button("🚪 Выйти", use_container_width=True):
-        try:
-            st.logout()
-        except Exception:
-            pass
         st.session_state["auth_user"] = None
+        # st.logout() делает редирект сам — не оборачиваем в try/except,
+        # чтобы не «проглотить» переход и не сломать выход из Google-сессии
+        if hasattr(st, "logout"):
+            st.logout()
         st.rerun()
 
 
@@ -163,8 +170,20 @@ def auth_screen():
                 }
                 st.rerun()
 
+    st.divider()
+
     if google_available():
-        st.divider()
         st.caption("Или войдите через Google:")
+        # st.login() сам выполняет редирект — вызываем напрямую, без try/except
         if st.button("🔵 Продолжить с Google", use_container_width=True):
             st.login("google")
+    elif google_configured():
+        # Секреты настроены, но библиотека не установлена — говорим прямо,
+        # а не прячем кнопку молча
+        st.caption("Или войдите через Google:")
+        st.button("🔵 Продолжить с Google", use_container_width=True, disabled=True)
+        st.error(
+            "Для входа через Google нужна библиотека authlib. "
+            "Добавьте строку `authlib` в requirements.txt и перезапустите приложение."
+        )
+    # если секретов нет вовсе — блок Google не показываем (email-вход работает)
