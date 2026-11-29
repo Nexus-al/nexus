@@ -12,8 +12,13 @@ DB_PATH = "users.db"
 
 _EMAIL_RE = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9.-]+$")
 
-# Колонки профиля: добавляются к таблице users мягкой миграцией
-_PROFILE_COLUMNS = ["height", "weight", "age", "gender", "goal", "level", "profile_done"]
+# Колонки профиля: добавляются к таблице users мягкой миграцией.
+# equipment и days_per_week — то, что нужно для плана тренировок
+# (неделя и инвентарь): теперь база хранит профиль целиком.
+_PROFILE_COLUMNS = [
+    "height", "weight", "age", "gender", "goal", "level",
+    "equipment", "days_per_week", "profile_done",
+]
 
 
 def _db():
@@ -90,31 +95,52 @@ def is_profile_complete(email: str) -> bool:
 
 
 def save_profile(email: str, height: int, weight: float, age: int,
-                 gender: str, goal: str, level: str):
-    """Сохраняет параметры профиля и помечает, что он заполнен."""
+                 gender: str, goal: str, level: str,
+                 equipment: str = "", days_per_week: int = 0):
+    """Сохраняет параметры профиля и помечает, что он заполнен.
+
+    equipment и days_per_week необязательны: старые вызовы (онбординг,
+    старые версии app.py) работают как раньше — эти поля просто не меняются.
+    """
+    sets = [
+        (str(height), str(weight), str(age), gender, goal, level),
+    ]
     conn = _db()
+    if equipment:
+        conn.execute("UPDATE users SET equipment=? WHERE email=?",
+                     (equipment, email.strip().lower()))
+    if days_per_week:
+        conn.execute("UPDATE users SET days_per_week=? WHERE email=?",
+                     (str(days_per_week), email.strip().lower()))
     conn.execute(
         """UPDATE users SET height=?, weight=?, age=?, gender=?,
                              goal=?, level=?, profile_done='1'
            WHERE email=?""",
-        (str(height), str(weight), str(age), gender, goal, level, email.strip().lower()),
+        (str(height), str(weight), str(age), gender, goal, level,
+         email.strip().lower()),
     )
     conn.commit()
     conn.close()
 
 
 def get_profile(email: str) -> dict:
-    """Возвращает данные профиля (или пустой словарь, если пользователя нет)."""
+    """Возвращает данные профиля (или пустой словарь, если пользователя нет).
+
+    equipment и days_per_week могут быть None у старых пользователей —
+    app.py сам решает, что делать с пустыми значениями.
+    """
     conn = _db()
     row = conn.execute(
-        """SELECT name, height, weight, age, gender, goal, level
+        """SELECT name, height, weight, age, gender, goal, level,
+                  equipment, days_per_week
            FROM users WHERE email=?""",
         (email.strip().lower(),),
     ).fetchone()
     conn.close()
     if not row:
         return {}
-    keys = ["name", "height", "weight", "age", "gender", "goal", "level"]
+    keys = ["name", "height", "weight", "age", "gender", "goal", "level",
+            "equipment", "days_per_week"]
     return dict(zip(keys, row))
 
 

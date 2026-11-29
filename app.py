@@ -135,6 +135,20 @@ def load_profile() -> Profile:
         p_new.sex = FEMALE if "жен" in g else MALE
         p_new.goal = _match(data.get("goal"), GOALS, p_new.goal)
         p_new.level = _match(data.get("level"), LEVELS, p_new.level)
+        # Инвентарь и недельная нагрузка появились в базе недавно:
+        # у старых пользователей там None — тогда остаются значения по умолчанию
+        try:
+            if data.get("equipment"):
+                p_new.equipment = _match(data["equipment"], EQUIPMENT, p_new.equipment)
+        except Exception:
+            pass
+        try:
+            if data.get("days_per_week"):
+                dpw = int(float(data["days_per_week"]))
+                if 1 <= dpw <= 7:
+                    p_new.days_per_week = dpw
+        except Exception:
+            pass
     save_profile(p_new)
     return p_new
 
@@ -552,12 +566,13 @@ elif page == "profile":
     p.equipment = st.select_slider("Инвентарь", EQUIPMENT, value=_match(p.equipment, EQUIPMENT, EQUIPMENT[0]))
     if st.button("💾 Сохранить профиль", use_container_width=True):
         save_profile(p)
-        # Дублируем ключевые параметры в базу в формате онбординга,
+        # Дублируем все параметры в базу в формате онбординга,
         # чтобы данные JSON и users.db совпадали один в один
         try:
             gender_txt = "Мужской" if p.sex == MALE else "Женский"
             save_profile_db(user["email"], p.height, p.weight, p.age,
-                            gender_txt, p.goal, p.level)
+                            gender_txt, p.goal, p.level,
+                            equipment=p.equipment, days_per_week=p.days_per_week)
         except Exception:
             pass
         st.success("Профиль сохранён")
