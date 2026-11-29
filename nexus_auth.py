@@ -102,9 +102,6 @@ def save_profile(email: str, height: int, weight: float, age: int,
     equipment и days_per_week необязательны: старые вызовы (онбординг,
     старые версии app.py) работают как раньше — эти поля просто не меняются.
     """
-    sets = [
-        (str(height), str(weight), str(age), gender, goal, level),
-    ]
     conn = _db()
     if equipment:
         conn.execute("UPDATE users SET equipment=? WHERE email=?",
@@ -317,6 +314,11 @@ def profile_setup_screen(user: dict):
             "Уровень подготовки",
             options=["Новичок", "Средний", "Продвинутый"],
             help="Честно! Иначе план будет либо скучным, либо слишком тяжёлым 🙂",
+        )
+        # 👇 Вариант 1: подсказка перед кнопкой сохранения 👇
+        st.caption(
+            "💡 Все параметры можно позже изменить в разделе «Профиль». "
+            "План и рекомендации автоматически подстроятся под новые данные."
         )
         ok = st.form_submit_button("Начать тренировки 💪", use_container_width=True)
 
