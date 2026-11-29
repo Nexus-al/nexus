@@ -299,4 +299,7 @@ def profile_setup_screen(user: dict):
             user["email"], int(height), float(weight), int(age),
             gender, goal, level,
         )
+        # Флаг для app.py: после перезапуска на стартовом экране показать
+        # приветственное обучение «что здесь есть» — ровно один раз
+        st.session_state["show_welcome"] = True
         st.rerun()
