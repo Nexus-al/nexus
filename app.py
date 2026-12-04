@@ -35,10 +35,15 @@ st.set_page_config(page_title="Nexus Fitness", page_icon="static/favicon.png", l
 # PWA: манифест и иконки лежат в static/ (enableStaticServing в config.toml).
 # Streamlit раздаёт эту папку по URL /app/static/… — здесь как раз нужны URL.
 # apple-touch-icon нужен для iPhone: Safari манифесты игнорирует.
+# apple-mobile-web-app-capable открывает приложение на весь экран без адресной
+# строки после добавления на главный экран iPhone,
+# apple-mobile-web-app-status-bar-style задаёт вид статус-бара в этом режиме.
 st.markdown(
     '<link rel="manifest" href="app/static/manifest.json">'
     '<link rel="apple-touch-icon" href="app/static/favicon.png">'
-    '<meta name="theme-color" content="#2b6cb0">',
+    '<meta name="theme-color" content="#2b6cb0">'
+    '<meta name="apple-mobile-web-app-capable" content="yes">'
+    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
     unsafe_allow_html=True,
 )
 
