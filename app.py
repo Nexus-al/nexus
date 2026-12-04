@@ -28,6 +28,9 @@ PROGRESS_FILE = "progress.json"
 
 st.set_page_config(page_title="Nexus Fitness", page_icon="nexus_logo.png", layout="wide")
 
+# PWA: манифест подключает иконку и «установку» приложения на телефон
+st.markdown('<link rel="manifest" href="manifest.json">', unsafe_allow_html=True)
+
 # ---------- Состояние интерфейса ----------
 if "page" not in st.session_state:
     st.session_state["page"] = "ai"          # стартовый экран — ИИ-тренер
