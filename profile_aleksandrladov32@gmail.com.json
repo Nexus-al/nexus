@@ -1,0 +1,12 @@
+{
+  "name": "Sashok",
+  "sex": "мужской",
+  "age": 37,
+  "height": 152,
+  "weight": 95.0,
+  "goal": "Набор массы",
+  "level": "Средний",
+  "days_per_week": 5,
+  "equipment": "Гантели",
+  "weight_history": []
+}

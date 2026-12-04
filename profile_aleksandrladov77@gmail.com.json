@@ -1,0 +1,12 @@
+{
+  "name": "Тест Гугл",
+  "sex": "мужской",
+  "age": 30,
+  "height": 175,
+  "weight": 75.0,
+  "goal": "Поддержание формы",
+  "level": "Новичок",
+  "days_per_week": 3,
+  "equipment": "Без инвентаря",
+  "weight_history": []
+}

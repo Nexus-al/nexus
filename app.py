@@ -17,7 +17,9 @@ from nexus_core import (MALE, FEMALE, GOALS, LEVELS, EQUIPMENT,
 from nexus_ai import chat_tab
 from nexus_auth import (auth_screen, current_user, logout_button,
                         is_profile_complete, profile_setup_screen,
-                        get_profile, save_profile as save_profile_db)
+                        get_profile, save_profile as save_profile_db,
+                        ensure_user_row, change_password_section)
+import nexus_trainer
 
 # Файлы по умолчанию — после входа заменяются на персональные
 PROFILE_FILE = "profile.json"
@@ -43,6 +45,23 @@ PROFILE_FILE = f"profile_{SAFE_EMAIL}.json"
 WORKOUTS_FILE = f"workouts_{SAFE_EMAIL}.json"
 PROGRESS_FILE = f"progress_{SAFE_EMAIL}.json"
 
+# Для Google-пользователей создаём строку в базе Supabase, если её нет.
+# Без неё save_profile() при онбординге сделает UPDATE «в пустоту»,
+# и экран настройки профиля будет показываться бесконечно.
+# salt и password_hash остаются пустыми: войти по паролю с этим email нельзя,
+# что корректно — такой пользователь ходит только через Google.
+# Сбой базы не должен ронять весь экран: JSON-профиль работает и без базы.
+#
+# Кэшируем в session_state: каждый запрос к Supabase открывает новое
+# соединение (сотни миллисекунд), и без кэша открытие/закрытие боковой
+# панели каждый раз ждало бы базу. Достаточно сделать это один раз за сессию.
+if "user_row_ensured" not in st.session_state:
+    try:
+        ensure_user_row(user["email"], user["name"])
+    except Exception:
+        pass
+    st.session_state["user_row_ensured"] = True
+
 
 def _migrate_old_files():
     """Первый вход: старые общие файлы переезжают этому пользователю."""
@@ -58,35 +77,18 @@ def _migrate_old_files():
 
 _migrate_old_files()
 
-
-def _ensure_user_row():
-    """Для Google-пользователей создаём строку в users.db, если её нет.
-
-    Без неё save_profile() при онбординге сделает UPDATE «в пустоту»,
-    и экран настройки профиля будет показываться бесконечно.
-    salt и password_hash пустые: войти по паролю с этим email нельзя,
-    что корректно — такой пользователь ходит только через Google.
-    """
-    from nexus_auth import _db
-    conn = _db()
-    exists = conn.execute(
-        "SELECT 1 FROM users WHERE email=?", (user["email"],)
-    ).fetchone()
-    if not exists:
-        conn.execute(
-            "INSERT OR IGNORE INTO users (email, name, salt, password_hash) VALUES (?, ?, '', '')",
-            (user["email"], user["name"]),
-        )
-        conn.commit()
-    conn.close()
-
-
-_ensure_user_row()
-
 # ---------- Онбординг: настройка профиля после входа ----------
 # Пропускают экран те, кто уже заполнял профиль в базе,
 # и «старые» пользователи с перенесённым profile.json.
-if not (is_profile_complete(user["email"]) or os.path.exists(PROFILE_FILE)):
+# Флаг кэшируется в session_state, чтобы не ходить в базу на каждую
+# перерисовку (каждый клик по панели — это перерисовка).
+# Проставляется также из profile_setup_screen сразу после сохранения профиля.
+if "profile_complete" not in st.session_state:
+    try:
+        st.session_state["profile_complete"] = is_profile_complete(user["email"])
+    except Exception:
+        st.session_state["profile_complete"] = False
+if not (st.session_state["profile_complete"] or os.path.exists(PROFILE_FILE)):
     profile_setup_screen(user)
     st.stop()
 
@@ -197,6 +199,22 @@ def save_progress(completed):
 
 
 p = load_profile()
+
+
+def _profile_dict(p: Profile) -> dict:
+    """Профиль в формате nexus_trainer: то, что нужно ИИ-тренеру и расчётам."""
+    return {
+        "email": user["email"],
+        "goal": p.goal,
+        "level": p.level,
+        "equipment": p.equipment,
+        "days_per_week": p.days_per_week,
+        "weight": p.weight,
+        "height": p.height,
+        "age": p.age,
+        "gender": "Мужской" if p.sex == MALE else "Женский",
+    }
+
 
 # Прогресс сбрасываем при смене пользователя в рамках одной сессии
 if st.session_state.get("completed_for") != SAFE_EMAIL:
@@ -511,22 +529,53 @@ elif page == "workouts":
                 time.sleep(1)
             st.success("Отдых закончен — вперёд!")
 
+    # Совет ИИ-тренера поверх плана: если GigaChat недоступен, секция
+    # честно об этом скажет — приложение от него не зависит.
+    if nexus_trainer.ai_available():
+        with st.expander("🤖 Комментарий ИИ-тренера к плану"):
+            cache_key = f"ai_comment_{SAFE_EMAIL}_{p.goal}_{p.level}_{p.days_per_week}"
+            if st.button("Получить советы", key="ai_advice_btn"):
+                with st.spinner("ИИ-тренер думает…"):
+                    comment = nexus_trainer.ai_comment(_profile_dict(p), [])
+                if comment:
+                    st.session_state[cache_key] = comment
+                    st.markdown(comment)
+                else:
+                    st.info("ИИ сейчас недоступен — план и так готов к работе.")
+            elif st.session_state.get(cache_key):
+                st.markdown(st.session_state[cache_key])
+
 # ---------- Страница «Питание» ----------
 elif page == "nutrition":
-    kcal = calories(p)
-    st.subheader(f"Цель: {kcal} ккал в день")
-    m = macros(p, kcal)
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Калории", f"{kcal}")
-    c2.metric("Белки", f"{m['белки']} г")
-    c3.metric("Жиры", f"{m['жиры']} г")
-    c4.metric("Углеводы", f"{m['углеводы']} г")
-    st.bar_chart(pd.DataFrame({"ккал": {"Белки": m["белки"] * 4,
-                                        "Жиры": m["жиры"] * 9,
-                                        "Углеводы": m["углеводы"] * 4}}))
+    profile_dict = _profile_dict(p)
+    n = nexus_trainer.calorie_target(profile_dict)
+
+    st.subheader(f"Цель: {n['kcal']} ккал в день")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Калории", f"{n['kcal']}")
+    c2.metric("Белки", f"{n['protein']} г")
+    c3.metric("Жиры", f"{n['fat']} г")
+    c4, c5, c6 = st.columns(3)
+    c4.metric("Углеводы", f"{n['carbs']} г")
+    c5.metric("Вода", f"~{n['water_ml']} мл")
+    c6.metric("Базовый обмен", f"{n['bmr']} ккал")
+    st.bar_chart(pd.DataFrame({"ккал": {"Белки": n["protein"] * 4,
+                                        "Жиры": n["fat"] * 9,
+                                        "Углеводы": n["carbs"] * 4}}))
+    st.caption(
+        f"Как это устроено: базовый обмен — {n['bmr']} ккал, с учётом "
+        f"{int(p.days_per_week)} тренировок в неделю расход — {n['tdee']} ккал. "
+        f"Цель «{n['goal']}» "
+        f"{'— дефицит 20%' if n['goal'] == 'Похудеть' else '— профицит 15%' if n['goal'] == 'Набрать мышечную массу' else '— поддержание'}."
+    )
+    st.divider()
     st.subheader("Примерное меню на день")
     for meal, dish in meal_plan(p).items():
         st.markdown(f"**{meal}:** {dish}")
+    st.caption(
+        "📉 Питание — это привычки, а не диеты: начни с одного изменения "
+        "(например, белок в каждый приём пищи) и держи его 2 недели."
+    )
 
 # ---------- Страница «Прогресс» ----------
 elif page == "progress":
@@ -567,7 +616,7 @@ elif page == "profile":
     if st.button("💾 Сохранить профиль", use_container_width=True):
         save_profile(p)
         # Дублируем все параметры в базу в формате онбординга,
-        # чтобы данные JSON и users.db совпадали один в один
+        # чтобы данные JSON и база совпадали один в один
         try:
             gender_txt = "Мужской" if p.sex == MALE else "Женский"
             save_profile_db(user["email"], p.height, p.weight, p.age,
@@ -578,6 +627,11 @@ elif page == "profile":
         st.success("Профиль сохранён")
     bmi_v = bmi(p)
     st.metric("ИМТ", f"{bmi_v:.1f}", bmi_category(bmi_v))
+
+    st.divider()
+    # Смена/задание пароля: сама решает, показывать смену (аккаунт с паролем)
+    # или задание (Google-аккаунт без пароля).
+    change_password_section(user)
 
 # ---------- Страница «Помощь» ----------
 elif page == "help":
@@ -595,14 +649,15 @@ elif page == "help":
     st.write(
         "Здесь — твой персональный недельный план: дни, упражнения, подходы и повторения. "
         "Ставь галочки напротив выполненных — прогресс сохраняется автоматически. "
-        "Если план не нравится, жми «Пересобрать план» — получишь новый вариант."
+        "Если план не нравится, жми «Пересобрать план» — получишь новый вариант. "
+        "Ниже плана есть «Комментарий ИИ-тренера» — советы на первую неделю."
     )
 
     st.markdown("### 🥗 Питание — твоя норма и меню на день")
     st.write(
         "Система считает твою норму калорий и макронутриентов (белки, жиры, углеводы) "
-        "на основе роста, веса, возраста и цели. Ниже — примерное меню: бери идеи "
-        "или адаптируй под свои продукты."
+        "на основе роста, веса, возраста и цели, а также показывает базовый обмен "
+        "и норму воды. Ниже — примерное меню: бери идеи или адаптируй под свои продукты."
     )
 
     st.markdown("### 📈 Прогресс — динамика и ИМТ")
