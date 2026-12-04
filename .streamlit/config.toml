@@ -9,3 +9,5 @@ font = "sans serif"
 [browser]
 disable_gathering = true
 
+[server]
+enableStaticServing = true

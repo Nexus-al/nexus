@@ -26,10 +26,21 @@ PROFILE_FILE = "profile.json"
 WORKOUTS_FILE = "workouts.json"
 PROGRESS_FILE = "progress.json"
 
-st.set_page_config(page_title="Nexus Fitness", page_icon="nexus_logo.png", layout="wide")
+# page_icon — путь к файлу НА ДИСКЕ: папка static/ лежит рядом с app.py.
+# favicon.png — квадрат 512×512 с настоящим логотипом, собран специально
+# для иконки вкладки браузера. URL вида app/static/… — это только адрес
+# раздачи статики в браузере, set_page_config по таким путям файлы не ищет.
+st.set_page_config(page_title="Nexus Fitness", page_icon="static/favicon.png", layout="wide")
 
-# PWA: манифест подключает иконку и «установку» приложения на телефон
-st.markdown('<link rel="manifest" href="manifest.json">', unsafe_allow_html=True)
+# PWA: манифест и иконки лежат в static/ (enableStaticServing в config.toml).
+# Streamlit раздаёт эту папку по URL /app/static/… — здесь как раз нужны URL.
+# apple-touch-icon нужен для iPhone: Safari манифесты игнорирует.
+st.markdown(
+    '<link rel="manifest" href="app/static/manifest.json">'
+    '<link rel="apple-touch-icon" href="app/static/favicon.png">'
+    '<meta name="theme-color" content="#2b6cb0">',
+    unsafe_allow_html=True,
+)
 
 # ---------- Состояние интерфейса ----------
 if "page" not in st.session_state:
