@@ -30,7 +30,6 @@ PROGRESS_FILE = "progress.json"
 # Прямая ссылка на иконку в репозитории: GitHub отдаёт её публично и быстро.
 # Safari не понимает data-URI в apple-touch-icon и игнорирует манифесты,
 # поэтому для iPhone нужна именно настоящая ссылка на файл.
-# Подставь свой логин GitHub вместо ВАШ_ЛОГИН.
 ICON_URL = "https://raw.githubusercontent.com/Nexus-al/nexus/main/static/favicon.png"
 
 # Манифест собираем прямо в коде и отдаём как data-URI: Chrome/Android берут
@@ -53,24 +52,46 @@ _MANIFEST_B64 = base64.b64encode(json.dumps(_MANIFEST, ensure_ascii=False).encod
 
 st.set_page_config(page_title="Nexus Fitness", page_icon=ICON_URL, layout="wide")
 
-# PWA-шапка страницы:
-# - apple-touch-icon — то, что берёт Safari при «На экран “Домой”» (data-URI
-#   не поддерживает, поэтому именно URL);
-# - apple-mobile-web-app-title — имя «Nexus» на ярлыке iPhone;
-# - apple-mobile-web-app-capable — полноэкранный режим без адресной строки;
-# - apple-mobile-web-app-status-bar-style — вид статус-бара в этом режиме;
-# - манифест как data-URI — для Chrome/Android (имя и иконка ярлыка);
-# - link rel="icon" — favicon вкладки браузера на всех платформах.
+# Safari читает apple-touch-icon и apple-мета-теги только из <head> документа.
+# Streamlit сам вшивает в head свою иконку, а всё, что рисует st.markdown,
+# попадает в тело страницы (body) — Safari его не видит. Поэтому теги в head
+# вставляет скрипт: убираем иконку Streamlit и ставим свою.
+_HEAD_TAGS_SCRIPT = f"""
+<script>
+(function() {{
+  var doc = window.parent.document;
+  var head = doc.head;
+  if (!head || head.__nexusPwa) return;
+  head.__nexusPwa = true;
+
+  // Убираем apple-touch-icon Streamlit — иначе Safari выберет его вместо нашего
+  head.querySelectorAll('link[rel="apple-touch-icon"]').forEach(function(el) {{
+    el.parentNode.removeChild(el);
+  }});
+
+  var add = function(tag, attrs) {{
+    var el = doc.createElement(tag);
+    for (var k in attrs) el.setAttribute(k, attrs[k]);
+    head.appendChild(el);
+  }};
+
+  add('link', {{rel: 'apple-touch-icon', sizes: '180x180', href: '{ICON_URL}'}});
+  add('meta', {{name: 'apple-mobile-web-app-capable', content: 'yes'}});
+  add('meta', {{name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent'}});
+  add('meta', {{name: 'apple-mobile-web-app-title', content: 'Nexus'}});
+}})();
+</script>
+"""
+
+# Манифест как data-URI — для Chrome/Android, он не мешает и на iPhone.
 st.markdown(
-    f'<link rel="manifest" href="data:application/manifest+json;base64,{_MANIFEST_B64}">'
-    f'<link rel="apple-touch-icon" href="{ICON_URL}">'
-    f'<link rel="icon" type="image/png" href="{ICON_URL}">'
-    '<meta name="theme-color" content="#2b6cb0">'
-    '<meta name="apple-mobile-web-app-capable" content="yes">'
-    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
-    '<meta name="apple-mobile-web-app-title" content="Nexus">',
+    f'<link rel="manifest" href="data:application/manifest+json;base64,{_MANIFEST_B64}">',
     unsafe_allow_html=True,
 )
+
+# Вставка в <head> выполняется на каждом экране приложения, включая экран
+# входа: именно оттуда Safari снимает иконку при «На экран “Домой”».
+components.html(_HEAD_TAGS_SCRIPT, height=0)
 
 # ---------- Состояние интерфейса ----------
 if "page" not in st.session_state:
