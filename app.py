@@ -1,11 +1,13 @@
 """Nexus Fitness — интерфейс на Streamlit. Запуск: streamlit run app.py"""
 
+import base64
 import json
 import os
 import re
 import shutil
 import time
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -26,24 +28,28 @@ PROFILE_FILE = "profile.json"
 WORKOUTS_FILE = "workouts.json"
 PROGRESS_FILE = "progress.json"
 
-# page_icon — путь к файлу НА ДИСКЕ: папка static/ лежит рядом с app.py.
-# favicon.png — квадрат 512×512 с настоящим логотипом, собран специально
-# для иконки вкладки браузера. URL вида app/static/… — это только адрес
-# раздачи статики в браузере, set_page_config по таким путям файлы не ищет.
+# favicon.png — квадрат 512×512 с настоящим логотипом, лежит в static/ рядом
+# с app.py. Читаем его с диска и вшиваем в страницу как data-URI: так иконка
+# доезжает до телефона даже там, где раздача статики не работает (например,
+# если облако не применило enableStaticServing). URL-пути для этого не нужны.
+_FAVICON_B64 = base64.b64encode(
+    (Path(__file__).parent / "static" / "favicon.png").read_bytes()
+).decode()
+
 st.set_page_config(page_title="Nexus Fitness", page_icon="static/favicon.png", layout="wide")
 
-# PWA: манифест и иконки лежат в static/ (enableStaticServing в config.toml).
-# Streamlit раздаёт эту папку по URL /app/static/… — здесь как раз нужны URL.
-# apple-touch-icon нужен для iPhone: Safari манифесты игнорирует.
-# apple-mobile-web-app-capable открывает приложение на весь экран без адресной
-# строки после добавления на главный экран iPhone,
+# PWA: apple-touch-icon с base64 нужен для iPhone — Safari манифесты игнорирует.
+# Ссылку на манифест оставляем: где раздача статики заработает, там будет
+# ещё и полноэкранный режим. apple-mobile-web-app-capable открывает приложение
+# на весь экран без адресной строки после добавления на главный экран iPhone,
 # apple-mobile-web-app-status-bar-style задаёт вид статус-бара в этом режиме.
 st.markdown(
     '<link rel="manifest" href="app/static/manifest.json">'
-    '<link rel="apple-touch-icon" href="app/static/favicon.png">'
+    f'<link rel="apple-touch-icon" href="data:image/png;base64,{_FAVICON_B64}">'
     '<meta name="theme-color" content="#2b6cb0">'
     '<meta name="apple-mobile-web-app-capable" content="yes">'
-    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
+    '<meta name="apple-mobile-web-app-title" content="Nexus">',
     unsafe_allow_html=True,
 )
 
