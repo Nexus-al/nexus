@@ -51,6 +51,8 @@ _MANIFEST = {
 }
 _MANIFEST_B64 = base64.b64encode(json.dumps(_MANIFEST, ensure_ascii=False).encode()).decode()
 
+# ВАЖНО: «ТЕСТ v4» — временный маркер, чтобы проверить, доезжает ли код до облака.
+# Когда заголовок вкладки покажет v4, вернуть: page_title="Nexus Fitness".
 st.set_page_config(page_title="Nexus ТЕСТ v4", page_icon=ICON_URL, layout="wide")
 
 
@@ -95,10 +97,12 @@ st.markdown(
 # входа: именно оттуда Safari снимает иконку при «На экран “Домой”».
 components.html(_HEAD_TAGS_SCRIPT, height=0)
 
-# Прячем элементы интерфейса Streamlit: меню-гамбургер, шапку с кнопкой
-# Deploy и бейдж «Made with Streamlit» внизу. Своё меню у нас есть,
-# служебная обвязка Streamlit для пользователей не нужна.
-# Блок стоит до экрана авторизации, чтобы чисто было и на экране входа.
+# Прячем всю служебную обвязку Streamlit: меню, кнопку Deploy, тулбар,
+# строку состояния и бейдж «Made with Streamlit». Селекторы покрывают
+# и старые, и новые версии Streamlit — у новых имена тестов менялись.
+# Шапка не удаляется, а сплющивается до нулевой высоты: так контент
+# не наезжает на верх экрана и ничего не рвётся. Блок стоит до авторизации,
+# чтобы чисто было и на экране входа.
 st.markdown(
     "<style>"
     "#MainMenu{visibility:hidden !important;}"
@@ -106,7 +110,12 @@ st.markdown(
     ".stDeployButton{display:none !important;}"
     "[data-testid='stToolbar']{display:none !important;}"
     "[data-testid='stDecoration']{display:none !important;}"
-    "header[data-testid='stHeader']{background:transparent;}"
+    "[data-testid='stStatusWidget']{display:none !important;}"
+    "[data-testid='stAppToolbar']{display:none !important;}"
+    "[data-testid='stSidebarCollapseButton']{display:none !important;}"
+    "[data-testid='stSidebarCollapsedControl']{display:none !important;}"
+    "header[data-testid='stHeader']{min-height:0 !important;height:0 !important;}"
+    "div[data-testid='stMainBlockContainer']{padding-top:1.5rem !important;}"
     "</style>",
     unsafe_allow_html=True,
 )
