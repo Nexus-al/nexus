@@ -8,13 +8,25 @@
   "description": "ИИ-тренер: план тренировок, питание, советы GigaChat",
   "icons": [
     {
-      "src": "favicon.png",
+      "src": "/app/static/favicon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "favicon.png",
+      "src": "/app/static/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/static/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/favicon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

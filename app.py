@@ -29,23 +29,47 @@ WORKOUTS_FILE = "workouts.json"
 PROGRESS_FILE = "progress.json"
 
 # favicon.png — квадрат 512×512 с настоящим логотипом, лежит в static/ рядом
-# с app.py. Читаем его с диска и вшиваем в страницу как data-URI: так иконка
-# доезжает до телефона даже там, где раздача статики не работает (например,
-# если облако не применило enableStaticServing). URL-пути для этого не нужны.
+# с app.py. Читаем его с диска один раз и вшиваем в страницу как data-URI:
+# так иконка и манифест доезжают до телефона даже там, где раздача статики
+# в облаке не работает. URL-пути для этого не нужны.
 _FAVICON_B64 = base64.b64encode(
     (Path(__file__).parent / "static" / "favicon.png").read_bytes()
 ).decode()
 
+# Манифест PWA собираем прямо в коде и отдаём как data-URI. Chrome/Android
+# берут из него имя ярлыка (short_name) и иконку — независимо от того,
+# раздаётся ли папка static/ облаком. Иконки внутри тоже data-URI.
+_MANIFEST = {
+    "name": "Nexus Fitness",
+    "short_name": "Nexus",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#ffffff",
+    "theme_color": "#2b6cb0",
+    "icons": [
+        {"src": f"data:image/png;base64,{_FAVICON_B64}",
+         "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": f"data:image/png;base64,{_FAVICON_B64}",
+         "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    ],
+}
+_MANIFEST_B64 = base64.b64encode(json.dumps(_MANIFEST, ensure_ascii=False).encode()).decode()
+
 st.set_page_config(page_title="Nexus Fitness", page_icon="static/favicon.png", layout="wide")
 
-# PWA: apple-touch-icon с base64 нужен для iPhone — Safari манифесты игнорирует.
-# Ссылку на манифест оставляем: где раздача статики заработает, там будет
-# ещё и полноэкранный режим. apple-mobile-web-app-capable открывает приложение
-# на весь экран без адресной строки после добавления на главный экран iPhone,
-# apple-mobile-web-app-status-bar-style задаёт вид статус-бара в этом режиме.
+# PWA-шапка страницы:
+# - манифест как data-URI — гарантированные имя «Nexus» и логотип на Android;
+# - apple-touch-icon с base64 — нужен для iPhone, Safari манифесты игнорирует;
+# - apple-mobile-web-app-capable открывает приложение на весь экран без
+#   адресной строки после добавления на главный экран iPhone;
+# - apple-mobile-web-app-status-bar-style задаёт вид статус-бара в этом режиме.
+# Ссылку на статический манифест оставляем на случай, если раздача статики
+# в облаке заработает: где-то браузер возьмёт манифест из первого link.
 st.markdown(
-    '<link rel="manifest" href="app/static/manifest.json">'
+    f'<link rel="manifest" href="data:application/manifest+json;base64,{_MANIFEST_B64}">'
     f'<link rel="apple-touch-icon" href="data:image/png;base64,{_FAVICON_B64}">'
+    f'<link rel="icon" type="image/png" href="data:image/png;base64,{_FAVICON_B64}">'
     '<meta name="theme-color" content="#2b6cb0">'
     '<meta name="apple-mobile-web-app-capable" content="yes">'
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
