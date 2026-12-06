@@ -30,7 +30,7 @@ PROGRESS_FILE = "progress.json"
 # Прямая ссылка на иконку в репозитории: GitHub отдаёт её публично и быстро.
 # Safari не понимает data-URI в apple-touch-icon и игнорирует манифесты,
 # поэтому для iPhone нужна именно настоящая ссылка на файл.
-ICON_URL = "https://raw.githubusercontent.com/Nexus-al/nexus/main/static/favicon.png"
+ICON_URL = "https://raw.githubusercontent.com/Nexus-al/nexus/main/static/favicon.png?v=2"
 
 # Манифест собираем прямо в коде и отдаём как data-URI: Chrome/Android берут
 # из него имя ярлыка и иконку, не завися от раздачи статики в облаке.
