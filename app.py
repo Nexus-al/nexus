@@ -1,5 +1,6 @@
 """Nexus Fitness — интерфейс на Streamlit. Запуск: streamlit run app.py"""
 
+import base64
 import json
 import os
 import re
