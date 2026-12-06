@@ -30,6 +30,7 @@ PROGRESS_FILE = "progress.json"
 # Прямая ссылка на иконку в репозитории: GitHub отдаёт её публично и быстро.
 # Safari не понимает data-URI в apple-touch-icon и игнорирует манифесты,
 # поэтому для iPhone нужна именно настоящая ссылка на файл.
+# ?v=2 — обход кэша иконок ярлыков iOS: для системы это «другой файл».
 ICON_URL = "https://raw.githubusercontent.com/Nexus-al/nexus/main/static/favicon.png?v=2"
 
 # Манифест собираем прямо в коде и отдаём как data-URI: Chrome/Android берут
@@ -51,6 +52,7 @@ _MANIFEST = {
 _MANIFEST_B64 = base64.b64encode(json.dumps(_MANIFEST, ensure_ascii=False).encode()).decode()
 
 st.set_page_config(page_title="Nexus Fitness", page_icon=ICON_URL, layout="wide")
+
 
 # Safari читает apple-touch-icon и apple-мета-теги только из <head> документа.
 # Streamlit сам вшивает в head свою иконку, а всё, что рисует st.markdown,
@@ -92,6 +94,22 @@ st.markdown(
 # Вставка в <head> выполняется на каждом экране приложения, включая экран
 # входа: именно оттуда Safari снимает иконку при «На экран “Домой”».
 components.html(_HEAD_TAGS_SCRIPT, height=0)
+
+# Прячем элементы интерфейса Streamlit: меню-гамбургер, шапку с кнопкой
+# Deploy и бейдж «Made with Streamlit» внизу. Своё меню у нас есть,
+# служебная обвязка Streamlit для пользователей не нужна.
+# Блок стоит до экрана авторизации, чтобы чисто было и на экране входа.
+st.markdown(
+    "<style>"
+    "#MainMenu{visibility:hidden !important;}"
+    "footer{visibility:hidden !important;}"
+    ".stDeployButton{display:none !important;}"
+    "[data-testid='stToolbar']{display:none !important;}"
+    "[data-testid='stDecoration']{display:none !important;}"
+    "header[data-testid='stHeader']{background:transparent;}"
+    "</style>",
+    unsafe_allow_html=True,
+)
 
 # ---------- Состояние интерфейса ----------
 if "page" not in st.session_state:
