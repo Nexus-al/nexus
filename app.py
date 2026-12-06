@@ -51,7 +51,7 @@ _MANIFEST = {
 }
 _MANIFEST_B64 = base64.b64encode(json.dumps(_MANIFEST, ensure_ascii=False).encode()).decode()
 
-st.set_page_config(page_title="Nexus Fitness", page_icon=ICON_URL, layout="wide")
+st.set_page_config(page_title="Nexus ТЕСТ v4", page_icon=ICON_URL, layout="wide")
 
 
 # Safari читает apple-touch-icon и apple-мета-теги только из <head> документа.
