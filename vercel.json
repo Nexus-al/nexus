@@ -1,5 +1,1 @@
-{
-  "buildCommand": "cd nexus-web && npm install && npm run build",
-  "outputDirectory": "nexus-web/.next",
-  "installCommand": "echo skipped"
-}
+{} 
