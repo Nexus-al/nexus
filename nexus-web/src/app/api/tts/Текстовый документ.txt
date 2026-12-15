@@ -1,0 +1,26 @@
+export async function POST(req: Request) {
+  try {
+    const { text } = await req.json();
+    const res = await fetch(
+      "https://tts.api.cloud.yandex.net/speech/v1/tts:synthesize",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Api-Key ${process.env.YANDEX_SPEECH_KEY}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          text,
+          lang: "ru-RU",
+          voice: "alyona",
+          format: "oggopus",
+          sampleRateHpm: "48000",
+        }),
+      }
+    );
+    if (!res.ok) throw new Error("TTS error");
+    return new Response(res.body, { headers: { "Content-Type": "audio/ogg" } });
+  } catch {
+    return Response.json({ error: "tts" }, { status: 500 });
+  }
+}

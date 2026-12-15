@@ -1,0 +1,13 @@
+{
+  "name": "Nexus",
+  "short_name": "Nexus",
+  "description": "Мой личный ассистент",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08080c",
+  "theme_color": "#08080c",
+  "icons": [
+    { "src": "/apple-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
