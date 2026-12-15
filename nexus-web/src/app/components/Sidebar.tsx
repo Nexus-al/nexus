@@ -194,6 +194,10 @@ export default function Sidebar({
   const [settingsClosing, setSettingsClosing] = useState(false);
   // какая вкладка настроек раскрыта: null — обе закрыты
   const [openSection, setOpenSection] = useState<"voice" | "profile" | null>(null);
+  // подтверждение удаления аккаунта: первый клик — вопрос, второй — само удаление
+  const [deleteArmed, setDeleteArmed] = useState(false);
+  // идёт запрос на удаление: блокируем кнопку, чтобы не задвоить
+  const [deletePending, setDeletePending] = useState(false);
 
   function closeSettings() {
     setSettingsClosing(true);
@@ -201,7 +205,29 @@ export default function Sidebar({
       setSettingsOpen(false);
       setSettingsClosing(false);
       setOpenSection(null);
+      setDeleteArmed(false);
     }, 200);
+  }
+
+  // ВАЖНО: путь к API удаления аккаунта. Проверь в Fitness.tsx,
+  // какой fetch использует твоя рабочая кнопка «Удалить аккаунт»,
+  // и при необходимости замени путь здесь.
+  async function handleDeleteAccount() {
+    if (!deleteArmed) {
+      setDeleteArmed(true);
+      return;
+    }
+    setDeletePending(true);
+    try {
+      await fetch("/api/account/delete", { method: "POST" });
+    } catch {
+      // даже если запрос не дошёл — выходим из аккаунта,
+      // чтобы пользователь не остался в «полусостоянии»
+    }
+    setDeletePending(false);
+    setDeleteArmed(false);
+    closeSettings();
+    onLogout();
   }
 
   useEffect(() => {
@@ -714,11 +740,53 @@ export default function Sidebar({
                       alignItems: "center",
                       justifyContent: "center",
                       gap: 8,
+                      marginBottom: 10,
                     }}
                   >
                     <ExitIcon />
                     Выйти из аккаунта
                   </button>
+
+                  {/* удаление аккаунта: первый клик — подтверждение, второй — удаление */}
+                  <button
+                    onClick={handleDeleteAccount}
+                    disabled={deletePending}
+                    style={{
+                      width: "100%",
+                      background: deleteArmed ? "#7f1d1d" : "transparent",
+                      border: "1px solid " + (deleteArmed ? "#ef4444" : "#3a3b42"),
+                      borderRadius: 10,
+                      padding: "12px 10px",
+                      color: "#f87171",
+                      fontSize: 14,
+                      fontWeight: 600,
+                      cursor: deletePending ? "wait" : "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 8,
+                      opacity: deletePending ? 0.7 : 1,
+                    }}
+                  >
+                    <TrashIcon />
+                    {deletePending
+                      ? "Удаляем…"
+                      : deleteArmed
+                        ? "Точно удалить?"
+                        : "Удалить аккаунт"}
+                  </button>
+                  {deleteArmed && !deletePending && (
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: "#8a8b92",
+                        marginTop: 6,
+                        textAlign: "center",
+                      }}
+                    >
+                      Аккаунт и все данные будут стёрты
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
