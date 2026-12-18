@@ -315,11 +315,6 @@ function WeightChart({ data }: { data: { d: string; w: number }[] }) {
 
 export type AiMsg = { role: "user" | "assistant"; text: string; image?: string };
 
-export const AI_GREETING: AiMsg = {
-  role: "assistant",
-  text: "Привет! Я твой ИИ-тренер. Спроси про тренировку, питание или восстановление — отвечу с учётом твоих данных 🙂",
-};
-
 // сжимаем фото: не больше 1024px по большей стороне, jpeg ~75%
 function compressImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -612,8 +607,8 @@ function TrainerChat({
           </div>
         )}
         {msgs.map((m, i) => {
-          // пока пользователь не написал — приветственное сообщение не рисуем
-          if (!hasUserMsg && m.role === "assistant" && m.text === AI_GREETING.text) return null;
+          // пока пользователь не написал — старые сообщения не рисуем
+          if (!hasUserMsg && m.role === "assistant") return null;
           const isLast = i === msgs.length - 1;
           const streaming = isLast && busy && m.role === "assistant";
           return (

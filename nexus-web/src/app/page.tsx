@@ -5,18 +5,13 @@ import AuthScreen from "./components/AuthScreen";
 
 import { useState, useRef, useEffect } from "react";
 import Sidebar from "./components/Sidebar";
-import Fitness, { AI_GREETING, type AiMsg } from "./components/Fitness";
+import Fitness, { type AiMsg } from "./components/Fitness";
 
 type Message = { role: "user" | "nexus"; text: string; image?: string };
 type Chat = { id: string; title: string; messages: Message[]; updatedAt: number };
 type VoiceOption = { id: string; label: string };
 type Mode = "chat" | "fit";
 type User = { id?: string; email: string; name?: string };
-
-const GREETING: Message = {
-  role: "nexus",
-  text: "Привет! Я Nexus. Спроси что-нибудь — можно печатать, говорить голосом или присылать фото 🙂",
-};
 
 // конвертеры: сообщения тренера (assistant) ↔ сообщения истории (nexus)
 function toChatMsgs(arr: AiMsg[]): Message[] {
@@ -151,13 +146,13 @@ export default function Home() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [mode, setMode] = useState<Mode>("chat");
-  const [messages, setMessages] = useState<Message[]>([GREETING]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [chats, setChats] = useState<Chat[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   // история переписок с ИИ-тренером («N фит»)
   const [fitChats, setFitChats] = useState<Chat[]>([]);
   const [fitActiveId, setFitActiveId] = useState<string | null>(null);
-  const [fitMsgs, setFitMsgs] = useState<AiMsg[]>([AI_GREETING]);
+  const [fitMsgs, setFitMsgs] = useState<AiMsg[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [listening, setListening] = useState(false);
@@ -325,14 +320,14 @@ export default function Home() {
 
   function newChat() {
     setActiveId(null);
-    setMessages([GREETING]);
+    setMessages([]);
     setSidebarOpen(false);
   }
 
   function openChat(id: string) {
     const chat = chats.find((c) => c.id === id);
     setActiveId(id);
-    setMessages(chat ? chat.messages : [GREETING]);
+    setMessages(chat ? chat.messages : []);
     setSidebarOpen(false);
   }
 
@@ -340,20 +335,20 @@ export default function Home() {
     setChats((prev) => prev.filter((c) => c.id !== id));
     if (id === activeId) {
       setActiveId(null);
-      setMessages([GREETING]);
+      setMessages([]);
     }
   }
 
   function newFitChat() {
     setFitActiveId(null);
-    setFitMsgs([AI_GREETING]);
+    setFitMsgs([]);
     setSidebarOpen(false);
   }
 
   function openFitChat(id: string) {
     const chat = fitChats.find((c) => c.id === id);
     setFitActiveId(id);
-    setFitMsgs(chat ? toAiMsgs(chat.messages) : [AI_GREETING]);
+    setFitMsgs(chat ? toAiMsgs(chat.messages) : []);
     setSidebarOpen(false);
   }
 
@@ -361,7 +356,7 @@ export default function Home() {
     setFitChats((prev) => prev.filter((c) => c.id !== id));
     if (id === fitActiveId) {
       setFitActiveId(null);
-      setFitMsgs([AI_GREETING]);
+      setFitMsgs([]);
     }
   }
 
@@ -454,13 +449,11 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: history
-            .map((m) => ({
-              role: m.role === "user" ? "user" : "assistant",
-              content: m.text,
-              image: m.image,
-            }))
-            .slice(1),
+          messages: history.map((m) => ({
+            role: m.role === "user" ? "user" : "assistant",
+            content: m.text,
+            image: m.image,
+          })),
         }),
       });
       if (!res.ok || !res.body) throw new Error("no stream");

@@ -1,60 +1,56 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import bcrypt from "bcryptjs";
-import crypto from "crypto";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL as string,
-  process.env.SUPABASE_SERVICE_ROLE_KEY as string
-);
+function getAdmin(): SupabaseClient {
+  return createClient(
+    process.env.SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+}
 
 export async function POST(req: Request) {
   try {
-    const { email, password, name } = await req.json();
+    const { email, password } = await req.json();
     const mail = String(email || "").trim().toLowerCase();
     const pass = String(password || "");
-    const nick = String(name || "").trim() || "Атлет";
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) {
-      return NextResponse.json({ error: "Некорректный email" }, { status: 400 });
-    }
-    if (pass.length < 6) {
-      return NextResponse.json({ error: "Пароль минимум 6 символов" }, { status: 400 });
+    if (!mail || !pass) {
+      return NextResponse.json({ error: "Заполни email и пароль" }, { status: 400 });
     }
 
-    // есть ли уже такой email
-    const { data: existing } = await supabase
+    const admin = getAdmin();
+    const { data, error } = await admin
       .from("users")
-      .select("email, password_hash")
+      .select("id, email, name, salt, password_hash")
       .eq("email", mail)
       .maybeSingle();
 
-    if (existing) {
-      const hasPassword = existing.password_hash && existing.password_hash !== "EMPTY";
-      if (hasPassword) {
-        return NextResponse.json({ error: "Такой аккаунт уже есть — войдите по паролю" }, { status: 409 });
-      }
-      // email занят Google-аккаунтом без пароля
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    if (!data) {
+      return NextResponse.json({ error: "Пользователь с такой почтой не найден" }, { status: 404 });
+    }
+
+    // аккаунт создан через Google — пароля у него нет
+    if (!data.password_hash || data.password_hash === "EMPTY") {
       return NextResponse.json(
-        { error: "Эта почта зарегистрирована через Google — войдите кнопкой Google" },
-        { status: 409 }
+        { error: "Эта почта зарегистрирована через Google — войди кнопкой Google" },
+        { status: 401 }
       );
     }
 
-    const salt = crypto.randomBytes(16).toString("hex");
-    const password_hash = bcrypt.hashSync(pass, 10);
-
-    const { data, error } = await supabase
-      .from("users")
-      .insert({ email: mail, name: nick, salt, password_hash, height: 175, weight: 75 })
-      .select("id, email, name, height, weight")
-      .single();
-
-    if (error) {
-      return NextResponse.json({ error: "Не удалось создать аккаунт: " + error.message }, { status: 500 });
+    const ok = bcrypt.compareSync(pass, data.password_hash);
+    if (!ok) {
+      return NextResponse.json({ error: "Неверный email или пароль" }, { status: 401 });
     }
-    return NextResponse.json({ user: data });
+
+    return NextResponse.json({
+      ok: true,
+      user: { id: data.id, email: data.email, name: data.name || "Атлет" },
+    });
   } catch {
-    return NextResponse.json({ error: "Ошибка сервера регистрации" }, { status: 500 });
+    return NextResponse.json({ error: "Ошибка сервера" }, { status: 500 });
   }
 }
